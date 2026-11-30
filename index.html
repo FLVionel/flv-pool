@@ -44,7 +44,7 @@
   <a class="nav-item" data-view="setup"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Meci nou</a>
   <a class="nav-item" data-view="history"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Istoric pe zile</a>
   <a class="nav-item" data-view="stats"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Statistici</a>
-  <a class="nav-item" data-view="camera"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/></svg>Cameră masă <span class="badge">Faza 2</span></a>
+  <a class="nav-item" data-view="camera"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/></svg>Cameră masă <span class="badge">beta</span></a>
   <a class="nav-item" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Setări & clicker</a>
   <div class="drawer-foot muted small">v1.0 · 2026 · făcut de FLV</div>
 </nav>
@@ -149,12 +149,14 @@
 
     <div class="card">
       <h3>Shot clock</h3>
-      <div class="seg" id="segClock">
-        <button data-v="0">Off</button><button data-v="30" class="on">30s</button><button data-v="35">35s</button><button data-v="45">45s</button><button data-v="60">60s</button>
+      <div class="field"><span>Secunde pe lovitură (0 = oprit)</span>
+        <div class="stepper"><button data-step="-5" data-t="clock">−</button><input class="num" id="inClock" type="number" inputmode="numeric" min="0" max="600"><button data-step="5" data-t="clock">+</button></div>
       </div>
-      <div class="field"><span>Extension (+sec)</span>
-        <div class="stepper"><button data-step="-5" data-t="ext">−</button><output id="outExt">30</output><button data-step="5" data-t="ext">+</button></div>
+      <div class="seg presets" data-for="inClock"><button data-v="0">Off</button><button data-v="30">30</button><button data-v="35">35</button><button data-v="40">40</button><button data-v="45">45</button><button data-v="60">60</button></div>
+      <div class="field"><span>Extension (+ secunde)</span>
+        <div class="stepper"><button data-step="-5" data-t="ext">−</button><input class="num" id="inExt" type="number" inputmode="numeric" min="1" max="600"><button data-step="5" data-t="ext">+</button></div>
       </div>
+      <div class="seg presets" data-for="inExt"><button data-v="15">15</button><button data-v="20">20</button><button data-v="25">25</button><button data-v="30">30</button><button data-v="45">45</button><button data-v="60">60</button></div>
       <div class="field"><span>Extension-uri / jucător</span>
         <div class="stepper"><button data-step="-1" data-t="extN">−</button><output id="outExtN">1</output><button data-step="1" data-t="extN">+</button></div>
       </div>
@@ -197,18 +199,55 @@
 
 <!-- ============ CAMERA ============ -->
 <section class="view" id="view-camera" hidden>
-  <h1 class="view-title">Cameră masă <span class="badge">Faza 2</span></h1>
-  <div class="card">
-    <p>Telefonul stă pe suportul de pe mijlocul lămpii (~120 cm, ultra-wide 0.6×) și vede toată masa.</p>
-    <ul class="checklist">
-      <li>Calibrare cu cele 4 colțuri → vedere perfectă de sus, coordonate în cm</li>
-      <li>Detectarea bilelor și salvarea poziției</li>
-      <li>Traseul bilei albe după fiecare lovitură</li>
-      <li>Drill-uri cu statistici</li>
-    </ul>
-    <p class="muted small">Previzualizarea de mai jos e doar un test de încadrare. Detectarea vine în Faza 2.</p>
-    <button class="btn primary" id="btnCam">Test cameră</button>
-    <video id="camVideo" playsinline muted hidden></video>
+  <h1 class="view-title">Cameră masă</h1>
+
+  <div class="card cam-bar">
+    <div class="seg" id="camSrc"><button data-v="video" class="on">📷 Cameră</button><button data-v="photo">🖼 Poză</button></div>
+    <div class="row gap wrap">
+      <button class="btn primary" id="btnCamStart">Pornește camera</button>
+      <label class="btn" id="lblPhoto" hidden>Alege poză<input type="file" id="filePhoto" accept="image/*" hidden></label>
+      <button class="btn" id="btnCalib">◰ Calibrează colțurile</button>
+      <select id="camSel" hidden></select>
+    </div>
+    <div class="field" id="zoomWrap" hidden><span>Zoom cameră <b id="zoomVal"></b></span><input type="range" id="camZoom"></div>
+    <div class="cam-hint" id="camHint"></div>
+  </div>
+
+  <div class="cam-grid" id="camGrid">
+    <div class="card pad0" id="camPanel">
+      <div class="panel-head"><h3>Imagine cameră</h3><span class="muted small" id="camFps"></span></div>
+      <div class="stage"><canvas id="camCv" width="1280" height="720"></canvas><div class="stage-empty" id="camEmpty">Pornește camera sau alege o poză</div></div>
+    </div>
+    <div class="card pad0">
+      <div class="panel-head"><h3>Masa văzută de sus</h3>
+        <div class="seg tiny" id="topMode"><button data-v="img" class="on">Imagine</button><button data-v="draw">Desen</button></div>
+      </div>
+      <canvas id="topCv"></canvas>
+      <div class="cam-status" id="camStatus">Calibrează colțurile ca să apară masa.</div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Poziții salvate</h3>
+      <div class="row gap wrap"><button class="btn primary" id="btnSavePos">＋ Salvează poziția</button><button class="btn" id="btnClearTarget" hidden>✕ Ascunde ținta</button></div>
+      <div class="pos-list" id="posList"></div>
+    </div>
+    <div class="card">
+      <h3>Traseul albului</h3>
+      <label class="toggle"><input type="checkbox" id="camTrack" checked><span></span>Înregistrează traseul după fiecare lovitură</label>
+      <div class="row gap wrap"><button class="btn small" id="btnClearShots">Șterge loviturile</button></div>
+      <div class="pos-list" id="shotList"></div>
+    </div>
+    <div class="card">
+      <h3>Reglaje</h3>
+      <div class="field"><span>Mărime masă</span>
+        <div class="seg" id="camTable"><button data-v="9ft" class="on">9 ft</button><button data-v="8pro">8 ft pro</button><button data-v="8ft">8 ft</button><button data-v="7ft">7 ft</button></div>
+      </div>
+      <div class="field"><span>Sensibilitate detecție <b id="sensVal"></b></span><input type="range" id="camSens" min="15" max="90" step="1"></div>
+      <label class="toggle"><input type="checkbox" id="camMask"><span></span>Arată ce „vede” detecția (debug)</label>
+      <p class="muted small">Colțurile = vârfurile suprafeței de joc, unde se întâlnesc mantinelele în buzunare. Prima latură atinsă poate fi oricare; aplicația găsește singură latura lungă.</p>
+    </div>
   </div>
 </section>
 
@@ -219,6 +258,16 @@
     <div class="card">
       <h3>Temă</h3>
       <div class="themes" id="themes"></div>
+    </div>
+    <div class="card">
+      <h3>Timp (secunde)</h3>
+      <div class="field"><span>Shot clock</span>
+        <div class="stepper"><button data-step="-1" data-t="clock">−</button><input class="num" id="setClock" type="number" inputmode="numeric" min="0" max="600"><button data-step="1" data-t="clock">+</button></div>
+      </div>
+      <div class="field"><span>Extension</span>
+        <div class="stepper"><button data-step="-1" data-t="ext">−</button><input class="num" id="setExt" type="number" inputmode="numeric" min="1" max="600"><button data-step="1" data-t="ext">+</button></div>
+      </div>
+      <p class="muted small">Scrii orice număr de secunde. Se aplică și meciului în desfășurare, de la următoarea lovitură. 0 = shot clock oprit.</p>
     </div>
     <div class="card">
       <h3>Sunet & voce</h3>
@@ -301,5 +350,6 @@
 <div class="flash" id="flash"></div>
 
 <script src="app.js"></script>
+<script src="camera.js"></script>
 </body>
 </html>

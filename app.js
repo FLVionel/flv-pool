@@ -101,7 +101,7 @@ function go(v) {
   if (v === "stats") renderStats();
   if (v === "settings") renderSettings();
   if (v === "score") renderBoard();
-  if (v !== "camera") stopCam();
+  if (v === "camera") window.FLVCam?.enter(); else window.FLVCam?.leave();
   window.scrollTo({ top: 0 });
 }
 const openDrawer = () => { $("#drawer").classList.add("on"); $("#scrim").classList.add("on"); };
@@ -238,7 +238,7 @@ $("#mRematch").onclick = () => {
 };
 
 /* ---------------- shot clock ---------------- */
-function clockSecs() { return practice ? (+S.setup.clock || 30) : (M() ? M().clock : 0); }
+function clockSecs() { return practice ? (+S.setup.clock || 0) : (M() ? M().clock : 0); }
 function resetClock(autostart) {
   const s = clockSecs();
   clockState = { running: false, paused: false, remain: s * 1000, total: s * 1000, endAt: 0, lastSec: null };
@@ -417,25 +417,47 @@ function renderSetup() {
   if (!$("#inVenue").value && last) $("#inVenue").value = last.venue || "";
   $("#playersList").innerHTML = S.players.map(p => `<option value="${esc(p)}">`).join("");
   $("#venuesList").innerHTML = S.venues.map(p => `<option value="${esc(p)}">`).join("");
-  segSet("#segGame", st.game); segSet("#segBreak", st.brk); segSet("#segClock", String(st.clock)); segSet("#segExtScope", st.extScope);
-  $("#outRace").textContent = st.race || "∞"; $("#outExt").textContent = st.ext; $("#outExtN").textContent = st.extN;
+  segSet("#segGame", st.game); segSet("#segBreak", st.brk); segSet("#segExtScope", st.extScope);
+  $("#outRace").textContent = st.race || "∞"; syncTimeInputs(); $("#outExtN").textContent = st.extN;
 }
 function segSet(sel, v) { $$(sel + " button").forEach(b => b.classList.toggle("on", b.dataset.v === String(v))); }
 function segBind(sel, fn) { $(sel).addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; segSet(sel, b.dataset.v); fn(b.dataset.v); save(); }); }
 segBind("#segGame", v => { S.setup.game = v; const def = { "8-ball": 5, "9-ball": 7, "10-ball": 7, "14.1": 0 }[v]; S.setup.race = def; $("#outRace").textContent = def || "∞"; });
 segBind("#segBreak", v => S.setup.brk = v);
-segBind("#segClock", v => S.setup.clock = +v);
 segBind("#segExtScope", v => S.setup.extScope = v);
 segBind("#segLang", v => { S.settings.lang = v; say(10); });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-step]"); if (!b) return;
   const d = +b.dataset.step, t = b.dataset.t;
   if (t === "race") { S.setup.race = Math.max(0, Math.min(50, S.setup.race + d)); $("#outRace").textContent = S.setup.race || "∞"; }
-  if (t === "ext") { S.setup.ext = Math.max(5, Math.min(120, S.setup.ext + d)); $("#outExt").textContent = S.setup.ext; }
+  if (t === "clock") setTime("clock", S.setup.clock + d);
+  if (t === "ext") setTime("ext", S.setup.ext + d);
   if (t === "extN") { S.setup.extN = Math.max(0, Math.min(5, S.setup.extN + d)); $("#outExtN").textContent = S.setup.extN; }
   if (t === "long") { S.settings.longMs = Math.max(300, Math.min(1500, S.settings.longMs + d)); $("#outLong").textContent = S.settings.longMs; }
   save();
 });
+/* timp setabil in secunde (Meci nou + Setari, aplicat si meciului curent) */
+function setTime(kind, v) {
+  v = Math.round(+v); if (!isFinite(v)) return;
+  if (kind === "clock") {
+    S.setup.clock = Math.max(0, Math.min(600, v));
+    const m = M();
+    if (m) { m.clock = S.setup.clock; if (!clockState.running && !clockState.paused) resetClock(false); }
+    else if (practice && !clockState.running) resetClock(false);
+  } else {
+    S.setup.ext = Math.max(1, Math.min(600, v));
+    if (M()) M().extSec = S.setup.ext;
+  }
+  save(); syncTimeInputs();
+}
+function syncTimeInputs() {
+  ["#inClock", "#setClock"].forEach(id => { const e = $(id); if (e && document.activeElement !== e) e.value = S.setup.clock; });
+  ["#inExt", "#setExt"].forEach(id => { const e = $(id); if (e && document.activeElement !== e) e.value = S.setup.ext; });
+  $$(".presets").forEach(p => { const v = p.dataset.for.includes("Clock") ? S.setup.clock : S.setup.ext; p.querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.v === v)); });
+}
+["#inClock", "#setClock"].forEach(id => $(id).addEventListener("change", e => setTime("clock", e.target.value)));
+["#inExt", "#setExt"].forEach(id => $(id).addEventListener("change", e => setTime("ext", e.target.value)));
+$$(".presets").forEach(p => p.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; setTime(p.dataset.for.includes("Clock") ? "clock" : "ext", b.dataset.v); }));
 $("#btnSwap").onclick = () => { const a = $("#inA").value; $("#inA").value = $("#inB").value; $("#inB").value = a; };
 $("#btnStart").onclick = async () => {
   if (M() && !(await ask("Ai un meci în desfășurare", "Îl salvez în istoric și încep altul?"))) return;
@@ -529,6 +551,7 @@ function renderSettings() {
   $("#keyA").textContent = s.keys.a.join(" · "); $("#keyB").textContent = s.keys.b.join(" · "); $("#keyT").textContent = s.keys.t.join(" · ");
   $$(".key-row").forEach(r => r.classList.toggle("learning", !!learning && r.querySelector(`[data-learn="${learning}"]`)));
   $("#outLong").textContent = s.longMs;
+  syncTimeInputs();
   $("#setMe").value = s.me;
   $("#playersList").innerHTML = S.players.map(p => `<option value="${esc(p)}">`).join("");
 }
@@ -566,18 +589,6 @@ $("#fileImport").onchange = async e => {
   e.target.value = "";
 };
 $("#btnWipe").onclick = async () => { if (await ask("Ștergi TOT?", "Istoricul și setările se pierd. Nu se poate anula.")) { localStorage.removeItem(KEY); load(); applyTheme(); renderSettings(); toast("Șters"); } };
-
-/* ================= CAMERA (test încadrare) ================= */
-let camStream = null;
-async function startCam() {
-  try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    const v = $("#camVideo"); v.srcObject = camStream; v.hidden = false; await v.play();
-    $("#btnCam").textContent = "Oprește camera";
-  } catch { toast("Camera nu e disponibilă (trebuie HTTPS)"); }
-}
-function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; $("#camVideo").hidden = true; $("#btnCam").textContent = "Test cameră"; } }
-$("#btnCam").onclick = () => camStream ? stopCam() : startCam();
 
 /* ================= INIT ================= */
 document.addEventListener("pointerdown", () => audio(), { once: true });
