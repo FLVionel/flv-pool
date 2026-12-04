@@ -590,6 +590,17 @@ $("#fileImport").onchange = async e => {
 };
 $("#btnWipe").onclick = async () => { if (await ask("Ștergi TOT?", "Istoricul și setările se pierd. Nu se poate anula.")) { localStorage.removeItem(KEY); load(); applyTheme(); renderSettings(); toast("Șters"); } };
 
+/* ================= CAMERA → SHOT CLOCK ================= */
+// camera.js trimite "flvcam:shot" când pleacă albul și "flvcam:still" când bilele s-au oprit
+window.addEventListener("flvcam:shot", () => {
+  if (!M() && !practice) return;
+  stopClock(); clockState.paused = false; drawClock();
+});
+window.addEventListener("flvcam:still", () => {
+  if (!M() && !practice) return;
+  if (clockSecs()) { resetClock(true); if (S.settings.sound) tone(1046, .06, "triangle", .15); }
+});
+
 /* ================= INIT ================= */
 document.addEventListener("pointerdown", () => audio(), { once: true });
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
